@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+<title id="title">SPACEINMATERI</title><desc id="desc">Logo luar angkasa dengan planet, orbit, astronaut, dan buku pengetahuan</desc>
+<defs>
+ <radialGradient id="bg" cx="32%" cy="22%" r="85%"><stop offset="0" stop-color="#174d91"/><stop offset=".58" stop-color="#071b45"/><stop offset="1" stop-color="#02091f"/></radialGradient>
+ <linearGradient id="cyan" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#e5ffff"/><stop offset=".45" stop-color="#49eaff"/><stop offset="1" stop-color="#168cff"/></linearGradient>
+ <linearGradient id="book" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#e8ffff"/><stop offset="1" stop-color="#55bfff"/></linearGradient>
+ <filter id="glow"><feGaussianBlur stdDeviation="9" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+</defs>
+<circle cx="256" cy="256" r="239" fill="#02091f" stroke="#27dfff" stroke-width="8"/>
+<circle cx="256" cy="256" r="222" fill="url(#bg)"/>
+<g fill="#dffcff"><circle cx="133" cy="145" r="5"/><circle cx="365" cy="127" r="4"/><circle cx="394" cy="302" r="5"/><circle cx="115" cy="329" r="3"/><circle cx="321" cy="390" r="4"/></g>
+<g fill="none" stroke="url(#cyan)" stroke-width="12" opacity=".95"><ellipse cx="256" cy="245" rx="190" ry="77" transform="rotate(-28 256 245)"/></g>
+<g filter="url(#glow)"><circle cx="260" cy="215" r="83" fill="#0b72bd" stroke="#7af5ff" stroke-width="6"/><path d="M198 191l30-31 26 12 12 27-23 15-8 32-30-9-18-25zM270 139l30 12 22 31-16 17-27-12-13-25zM277 249l31-12 26 22-14 30-29 11-22-24z" fill="#4bd5d5" opacity=".8"/></g>
+<!-- astronaut helmet -->
+<g transform="translate(322 111) rotate(18)"><rect x="-38" y="-30" width="76" height="69" rx="29" fill="#dffaff" stroke="#54eaff" stroke-width="7"/><rect x="-26" y="-19" width="52" height="43" rx="20" fill="#08244d"/><path d="M-15-8q18-15 34 2" fill="none" stroke="#8ffcff" stroke-width="5" stroke-linecap="round"/><path d="M-26 39h52l-7 22h-38z" fill="#9ceeff" stroke="#168cff" stroke-width="5"/></g>
+<!-- open book -->
+<g filter="url(#glow)" transform="translate(0 16)"><path d="M119 307q67-28 137 8v104q-70-36-137-8z" fill="url(#book)" stroke="#e5ffff" stroke-width="7" stroke-linejoin="round"/><path d="M393 307q-67-28-137 8v104q70-36 137-8z" fill="#3d9fe8" stroke="#e5ffff" stroke-width="7" stroke-linejoin="round"/><path d="M256 315v104" stroke="#07366c" stroke-width="7"/><path d="M143 335q43-12 83 5M143 359q43-12 83 5M369 335q-43-12-83 5M369 359q-43-12-83 5" fill="none" stroke="#0a5b9b" stroke-width="6" stroke-linecap="round"/></g>
+<path d="M87 403q169 97 338 0" fill="none" stroke="#28dfff" stroke-width="6" stroke-linecap="round" opacity=".8"/>
+</svg>

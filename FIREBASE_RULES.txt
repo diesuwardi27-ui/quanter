@@ -1,0 +1,282 @@
+FIREBASE RULES — QUANTERA (TERINTEGRASI)
+
+1) FIRESTORE RULES
+Firebase Console > Firestore Database > Rules
+Ganti seluruh rules dengan:
+
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isAdmin() {
+      return signedIn()
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+    function isPremium() {
+      return signedIn() && (isAdmin() || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.premiumStatus == 'active');
+    }
+
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.role == 'user'
+        && request.resource.data.points == 0
+        && request.resource.data.email == request.auth.token.email;
+      allow update: if isAdmin() || (signedIn() && request.auth.uid == uid && (
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName','avatar','updatedAt'])
+        || (
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['studentCard'])
+          && request.resource.data.studentCard.status == 'pending'
+          && request.resource.data.studentCard.photoData is string
+          && request.resource.data.studentCard.photoData.size() <= 850000
+        )
+      ));
+      allow delete: if isAdmin();
+
+      match /notificationReads/{noticeId} {
+        allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+        allow create, update: if signedIn() && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(['readAt'])
+          && request.resource.data.readAt is timestamp;
+        allow delete: if false;
+      }
+    }
+
+    // Papan skor hanya menyimpan nama tampilan, UID, jenjang, kategori, skor, dan periode.
+    match /weeklyRankings/{entryId} {
+      allow read: if isPremium();
+      allow create: if isPremium()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['uid','name','kind','level','score','week','updatedAt'])
+        && request.resource.data.kind in ['regular','olympiad']
+        && request.resource.data.level in ['SD','SMP','SMA','SMK','Kuliah']
+        && request.resource.data.score is number
+        && request.resource.data.score >= 0 && request.resource.data.score <= 100;
+      allow update: if isAdmin() || (signedIn()
+        && resource.data.uid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','score','updatedAt'])
+        && request.resource.data.score >= resource.data.score
+        && request.resource.data.score <= 100);
+      allow delete: if isAdmin();
+    }
+    match /olympiadCertificates/{certificateId} {
+      allow read: if signedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow create: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.keys().hasOnly(['uid','name','level','score','week','status','createdAt']);
+      allow update: if isAdmin();
+      allow delete: if isAdmin();
+    }
+    match /rankingMeta/{metaId} {
+      allow read: if signedIn();
+      allow write: if isAdmin() && metaId == 'current';
+    }
+
+    match /announcements/{noticeId} {
+      allow read: if isPremium() && (isAdmin() || resource.data.targetUid == 'all' || resource.data.targetUid == request.auth.uid);
+      allow create: if isAdmin()
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.title.size() <= 100
+        && request.resource.data.body is string
+        && request.resource.data.body.size() > 0
+        && request.resource.data.body.size() <= 1500
+        && request.resource.data.targetUid is string;
+      allow update: if isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    // Duel Kuis lintas perangkat. Kode room hanya berisi ID soal, bukan kunci jawaban.
+    match /duelRooms/{roomId} {
+      function duelParticipant() {
+        return signedIn() && (resource.data.hostUid == request.auth.uid || resource.data.guestUid == request.auth.uid);
+      }
+      allow create: if isPremium()
+        && request.resource.data.hostUid == request.auth.uid
+        && request.resource.data.guestUid == null
+        && request.resource.data.status == 'waiting'
+        && request.resource.data.subject in ['Campuran','Fisika','Cuaca','IPA','IPS','Benua','Ilmuwan']
+        && request.resource.data.total in [5, 10, 15, 20, 25, 30]
+        && request.resource.data.questionIds is list
+        && request.resource.data.questionIds.size() == request.resource.data.total
+        && request.resource.data.keys().hasOnly(['code','subject','hostUid','hostName','guestUid','guestName','status','questionIds','total','currentIndex','createdAt','updatedAt']);
+      allow read: if isPremium() && (resource.data.status == 'waiting' || duelParticipant());
+      allow update: if isPremium() && (
+        (resource.data.status == 'waiting'
+          && resource.data.guestUid == null
+          && request.resource.data.guestUid == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['guestUid','guestName','updatedAt']))
+        || (resource.data.hostUid == request.auth.uid
+          && resource.data.status == 'waiting'
+          && resource.data.guestUid != null
+          && request.resource.data.status == 'active'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','currentIndex','updatedAt']))
+        || (duelParticipant()
+          && resource.data.status == 'active'
+          && request.resource.data.currentIndex == resource.data.currentIndex + 1
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['currentIndex','updatedAt']))
+        || (duelParticipant()
+          && resource.data.status == 'active'
+          && request.resource.data.status == 'completed'
+          && request.resource.data.currentIndex == resource.data.total
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','currentIndex','updatedAt']))
+      );
+      allow delete: if false;
+
+      match /answers/{uid} {
+        function parentRoom() {
+          return get(/databases/$(database)/documents/duelRooms/$(roomId)).data;
+        }
+        function isParticipant() {
+          return signedIn() && (parentRoom().hostUid == request.auth.uid || parentRoom().guestUid == request.auth.uid);
+        }
+        allow read: if isPremium() && isParticipant();
+        allow create, update: if isPremium() && isParticipant()
+          && request.auth.uid == uid
+          && request.resource.data.answers is map
+          && request.resource.data.answers.size() <= 30
+          && request.resource.data.keys().hasOnly(['answers','updatedAt']);
+        allow delete: if false;
+      }
+    }
+
+    match /rooms/{roomId}/messages/{messageId} {
+      allow read: if isPremium();
+      allow create: if isPremium()
+        && roomId == 'general'
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.name is string
+        && request.resource.data.text is string
+        && request.resource.data.text.size() > 0
+        && request.resource.data.text.size() <= 500
+        && request.resource.data.keys().hasOnly(['uid','name','text','createdAt']);
+      allow update, delete: if isAdmin() || (isPremium() && resource.data.uid == request.auth.uid);
+    }
+
+    // Fitur komunitas QUANTERA (14 fitur tambahan).
+    match /quizTournaments/{id} {
+      allow read: if isPremium();
+      allow create: if isAdmin()
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.status == 'open'
+        && request.resource.data.capacity == 50
+        && request.resource.data.participantCount == 0
+        && request.resource.data.questionCount == 30
+        && request.resource.data.durationPerQuestion == 300
+        && request.resource.data.questions is list
+        && request.resource.data.questions.size() == 30;
+      allow update: if isAdmin() || (isPremium()
+        && resource.data.status == 'open'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['participantCount'])
+        && request.resource.data.participantCount == resource.data.participantCount + 1
+        && request.resource.data.participantCount <= 50
+        && getAfter(/databases/$(database)/documents/quizTournaments/$(id)/participants/$(request.auth.uid)).data.uid == request.auth.uid);
+      allow delete: if isAdmin();
+      match /participants/{uid} {
+        allow read: if isPremium() && (request.auth.uid == uid || isAdmin());
+        allow create: if isPremium() && request.auth.uid == uid
+          && request.resource.data.uid == uid
+          && request.resource.data.submitted == false
+          && request.resource.data.answers is map
+          && get(/databases/$(database)/documents/quizTournaments/$(id)).data.status == 'open'
+          && get(/databases/$(database)/documents/quizTournaments/$(id)).data.participantCount < 50
+          && getAfter(/databases/$(database)/documents/quizTournaments/$(id)).data.participantCount
+             == get(/databases/$(database)/documents/quizTournaments/$(id)).data.participantCount + 1;
+        allow update: if isAdmin() || (isPremium() && request.auth.uid == uid
+          && resource.data.submitted == false
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answers','submitted','submittedAt','startedAt'])
+          && request.resource.data.answers is map
+          && request.resource.data.answers.size() <= 30
+          && request.resource.data.submitted is bool);
+        allow delete: if isAdmin();
+      }
+    }
+    // Kunci jawaban hanya dapat dibaca dan dikelola Admin.
+    match /quizTournamentKeys/{id} {
+      allow read, create, update, delete: if isAdmin();
+    }
+    match /privateQuizRooms/{id} { allow read: if isPremium(); allow create: if isPremium() && request.resource.data.owner == request.auth.uid && request.resource.data.members == [request.auth.uid]; allow update: if isPremium() && request.auth.uid in request.resource.data.members && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members']) && request.resource.data.members.hasAll(resource.data.members); allow delete: if isAdmin(); }
+    match /classes/{id} { allow read: if isPremium(); allow create, update, delete: if isAdmin(); match /members/{uid} { allow read: if isPremium() && (request.auth.uid == uid || isAdmin()); allow create: if isPremium() && request.auth.uid == uid; allow update, delete: if isAdmin(); } }
+    match /friendRequests/{id} { allow read: if isPremium() && (resource.data.from == request.auth.uid || resource.data.to == request.auth.uid || isAdmin()); allow create: if isPremium() && request.resource.data.from == request.auth.uid && request.resource.data.status == 'pending'; allow update: if isPremium() && resource.data.to == request.auth.uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']) && request.resource.data.status == 'accepted'; allow delete: if isAdmin(); }
+    match /friendships/{id} { allow read: if isPremium() && resource.data.uid == request.auth.uid; allow create: if isPremium() && request.resource.data.uid == request.auth.uid; allow update, delete: if isPremium() && resource.data.uid == request.auth.uid; }
+    match /privateChats/{chatId}/messages/{messageId} { allow read: if isPremium() && (chatId.matches('.*' + request.auth.uid + '.*')); allow create: if isPremium() && request.resource.data.from == request.auth.uid && request.resource.data.text is string && request.resource.data.text.size() <= 1000; allow update, delete: if isAdmin(); }
+    match /groupChats/{id} { allow read: if isPremium() && request.auth.uid in resource.data.members; allow create: if isPremium() && request.resource.data.owner == request.auth.uid && request.auth.uid in request.resource.data.members; allow update: if isPremium() && request.auth.uid in resource.data.members; allow delete: if isAdmin(); match /messages/{messageId} { function groupDoc() { return get(/databases/$(database)/documents/groupChats/$(id)).data; } allow read: if isPremium() && request.auth.uid in groupDoc().members; allow create: if isPremium() && request.auth.uid in groupDoc().members && request.resource.data.uid == request.auth.uid && request.resource.data.text is string && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 1000; allow update, delete: if isAdmin(); } }
+    match /userBlocks/{blockId} {
+      allow read: if isPremium() && (resource.data.by == request.auth.uid || resource.data.blocked == request.auth.uid);
+      allow create: if isPremium()
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.blocked is string
+        && request.resource.data.blocked.size() > 0
+        && request.resource.data.blocked != request.auth.uid
+        && blockId == request.auth.uid + '_' + request.resource.data.blocked
+        && request.resource.data.keys().hasOnly(['by','blocked','createdAt']);
+      allow delete: if isPremium() && resource.data.by == request.auth.uid;
+      allow update: if false;
+    }
+    match /userReports/{id} { allow create: if isPremium() && request.resource.data.by == request.auth.uid && request.resource.data.status == 'open'; allow read: if isAdmin() || (signedIn() && resource.data.by == request.auth.uid); allow update, delete: if isAdmin(); }
+    match /follows/{id} { allow read: if isPremium(); allow create: if isPremium() && request.resource.data.from == request.auth.uid; allow update, delete: if isPremium() && resource.data.from == request.auth.uid; }
+    match /communityPosts/{id} { allow read: if isPremium(); allow create: if isPremium() && request.resource.data.uid == request.auth.uid && request.resource.data.text is string && request.resource.data.text.size() <= 1000; allow update, delete: if isAdmin() || (isPremium() && resource.data.uid == request.auth.uid); }
+    match /users/{uid}/mentions/{id} { allow read: if isPremium() && request.auth.uid == uid; allow create: if isPremium() && request.resource.data.from == request.auth.uid; allow update, delete: if isPremium() && request.auth.uid == uid; }
+    match /banHistory/{id} {
+      allow read: if isAdmin();
+      allow create: if isAdmin()
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.uid is string
+        && request.resource.data.reason is string
+        && request.resource.data.reason.size() > 0
+        && request.resource.data.keys().hasOnly(['uid','reason','banUntil','by','createdAt']);
+      allow update, delete: if isAdmin();
+    }
+    match /wheelRewards/{rewardId} { allow read: if isPremium(); allow create, update, delete: if isAdmin(); }
+    match /wheelDaily/{dailyId} {
+      allow read: if isPremium() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow create: if isPremium() && dailyId == request.auth.uid + '_' + request.resource.data.day && request.resource.data.uid == request.auth.uid && request.resource.data.count == 1 && request.resource.data.keys().hasOnly(['uid','day','count','updatedAt']);
+      allow update: if isPremium() && dailyId == request.auth.uid + '_' + resource.data.day && resource.data.uid == request.auth.uid && request.resource.data.uid == request.auth.uid && request.resource.data.day == resource.data.day && request.resource.data.count == resource.data.count + 1 && request.resource.data.count <= 3 && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['count','updatedAt']);
+      allow delete: if false;
+    }
+    match /wheelHistory/{entryId} {
+      allow read: if isPremium() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow create: if isPremium() && request.resource.data.uid == request.auth.uid && request.resource.data.label is string && request.resource.data.label.size() <= 40 && request.resource.data.xp is number && request.resource.data.xp >= 0 && request.resource.data.keys().hasOnly(['uid','label','xp','rewardId','day','createdAt']);
+      allow update, delete: if isAdmin();
+    }
+    match /systemSettings/{id} { allow read: if isPremium(); allow write: if isAdmin(); }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
+
+2) REALTIME DATABASE RULES
+Firebase Console > Realtime Database > Rules
+Ganti seluruh JSON rules dengan:
+
+{
+  "rules": {
+    "status": {
+      ".read": "auth != null",
+      "$uid": {
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    }
+  }
+}
+
+PENTING:
+- Publish Firestore Rules dan Realtime Database Rules.
+- Buat akun admin dengan mengubah users/{UID}.role menjadi admin dari Firebase Console. Jangan membuat fitur promosi admin dari browser.
+- Foto kartu pelajar dikompres dan disimpan sebagai Base64 pada dokumen users/{UID}.studentCard.photoData di Firestore, bukan Firebase Storage. Ukuran hasil dibatasi 850 KB agar dokumen tidak mendekati batas maksimum Firestore.
+- Pengguna hanya dapat mengirim foto dan membuat status pending. Hanya admin yang dapat menyetujui/menolak.
+- Akademi dan Pusat Eksplorasi hanya ditampilkan dan dapat dibuka oleh akun dengan role == 'admin'. Persetujuan ID Card tidak memberikan akses kepada akun pelajar biasa.
+- Pengumuman disimpan pada koleksi announcements. Target 'all' untuk semua akun atau UID untuk akun tertentu.
+- Status baca disimpan pada users/{UID}/notificationReads/{announcementId}.
+- Rules Firestore di atas juga mempertahankan akses Chat Room dan presence di RTDB.
+- XP/roda hadiah masih lokal di browser dan tidak aman sebagai saldo/hadiah bernilai.
+
+
+CATATAN PEMBLOKIRAN AKUN:
+- userBlocks: pengguna Premium/Admin hanya dapat membaca daftar blokir miliknya, membuat blokir dengan ID dokumen {UID_PEMBLOK}_{UID_TARGET}, dan menghapus blokir miliknya sendiri.
+- Pengguna tidak dapat mengubah dokumen blokir setelah dibuat.
+- banHistory hanya dapat dibaca dan ditulis oleh Admin. Pemblokiran akun dilakukan melalui users/{UID}.status = 'banned' oleh Admin.
