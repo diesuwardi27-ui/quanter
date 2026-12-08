@@ -1,0 +1,27 @@
+QUANTERA — FIX PREMIUM / DUEL
+
+Perubahan:
+1. Saat pengguna membuka fitur, aplikasi membaca ulang dokumen Firestore users/{uid} sebelum memutuskan akses. Ini menghindari status Premium lama/stale di halaman.
+2. Status Premium dikenali dari premiumStatus: "active" (case-insensitive), serta kompatibilitas data lama premium: true atau isPremium: true.
+3. Admin tetap mendapat akses Admin; akun Free tetap hanya mendapat akses ID Card.
+4. Jika pembacaan Firestore gagal, fitur Premium tidak dibuka secara paksa. Aplikasi menampilkan pesan agar Rules/koneksi diperiksa.
+5. CSS dan desain tidak diubah.
+
+PENTING:
+- Pastikan dokumen Firestore users/{UID} milik akun berisi premiumStatus = "active".
+- Deploy ulang file website dari arsip ini.
+- FIREBASE_RULES.txt tetap disertakan; Rules harus dipasang dan di-Publish di Firebase Console.
+
+Pemeriksaan yang dilakukan:
+- node --check: script.js, features.js, quiz-system.js, community-features.js (lulus).
+- ZIP integrity: unzip -t (lulus).
+- Belum diuji terhadap project Firebase live milik pengguna.
+
+
+AKSES PREMIUM — PEMBARUAN
+- Seluruh fitur pengguna selain ID Card memerlukan premiumStatus: 'active'.
+- Field premium:true dan isPremium:true tidak lagi dianggap sebagai persetujuan.
+- Pengguna mengajukan Premium dari menu ID Card; status menjadi pending.
+- Admin Dashboard menampilkan antrean permintaan Premium dengan tombol Setujui/Tolak.
+- Hanya Admin yang dapat mengubah pending menjadi active/rejected.
+- Persetujuan kartu pelajar tidak mengaktifkan Premium.
